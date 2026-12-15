@@ -87,7 +87,7 @@ jobs:
         shell: bash
         run: |
           curl -fsSL --retry 5 --retry-all-errors --retry-delay 5 --connect-timeout 30 "https://wit.wiimm.de/download/wit-${{ env.WIT_VERSION }}-cygwin64.zip" -o wit.zip
-          unzip -q wit.zip
+          python -m zipfile -e wit.zip .
           mkdir wit_bin
           # wit.exe needs its whole cygwin runtime (cygwin1.dll etc) alongside it.
           cp wit-${{ env.WIT_VERSION }}-cygwin64/bin/*.exe wit-${{ env.WIT_VERSION }}-cygwin64/bin/*.dll wit_bin/
