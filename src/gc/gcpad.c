@@ -26,27 +26,27 @@ typedef signed short s16;
 typedef unsigned char u8;
 typedef signed char s8;
 
-#define R32(a) (*(volatile u32 *)(a))
-#define SI_OUT(c)  (0xCD006400u + 12u * (c))
-#define SI_INH(c)  (0xCD006404u + 12u * (c))
-#define SI_INL(c)  (0xCD006408u + 12u * (c))
-#define SI_POLL    (0xCD006430u)
-#define SI_COMCSR  (0xCD006434u)
-#define SI_SR      (0xCD006438u)
+#define R32(a)    (*(volatile u32 *)(a))
+#define SI_OUT(c) (0xCD006400u + 12u * (c))
+#define SI_INH(c) (0xCD006404u + 12u * (c))
+#define SI_INL(c) (0xCD006408u + 12u * (c))
+#define SI_POLL   (0xCD006430u)
+#define SI_COMCSR (0xCD006434u)
+#define SI_SR     (0xCD006438u)
 
-#define TB_PROBE   15187500u      /* 0.25 s: re-probe an empty port at most this often */
-#define TB_NOREP   9112500u       /* 0.15 s of NOREP before a pad counts as unplugged */
-#define TB_BUSY    60750000u      /* 1 s: an SI transfer that long is wedged */
-#define TB_POLL    30000u         /* the poller itself runs at most every 0.5 ms */
-#define TB_FEED    405000u        /* 6.7 ms: one KPAD sample per frame at most */
+#define TB_PROBE  15187500u /* 0.25 s: re-probe an empty port at most this often */
+#define TB_NOREP  9112500u  /* 0.15 s of NOREP before a pad counts as unplugged */
+#define TB_BUSY   60750000u /* 1 s: an SI transfer that long is wedged */
+#define TB_POLL   30000u    /* the poller itself runs at most every 0.5 ms */
+#define TB_FEED   405000u   /* 6.7 ms: one KPAD sample per frame at most */
 
 struct st {
-    u32 probe_tb[4];    /* last SIGetType per port */
-    u32 norep_tb[4];    /* when NOREP was first seen on a port (0 = not seen) */
-    u32 feed_tb[4];     /* last KPAD sample pushed per channel */
-    u32 busy_tb;        /* when si:: was first seen busy (0 = idle) */
-    u32 poll_tb;        /* last poller run */
-    u8 in_cb;           /* inside KPAD's sampling callback */
+    u32 probe_tb[4]; /* last SIGetType per port */
+    u32 norep_tb[4]; /* when NOREP was first seen on a port (0 = not seen) */
+    u32 feed_tb[4];  /* last KPAD sample pushed per channel */
+    u32 busy_tb;     /* when si:: was first seen busy (0 = idle) */
+    u32 poll_tb;     /* last poller run */
+    u8 in_cb;        /* inside KPAD's sampling callback */
 };
 #define ST ((volatile struct st *)STATE)
 
@@ -69,8 +69,7 @@ static void poll_all(void)
     u32 now = tb(), sisr, mask, poll, c;
     s32 busy;
 
-    if (now - ST->poll_tb < TB_POLL)
-        return;
+    if (now - ST->poll_tb < TB_POLL) return;
     ST->poll_tb = now;
 
     /* probe every port that has no confirmed pad, at most every 0.25 s each: probing every frame collided with the
@@ -96,7 +95,7 @@ static void poll_all(void)
         }
     }
 
-    R32(SI_OUT(0)) = 0x00400300u;                    /* poll command */
+    R32(SI_OUT(0)) = 0x00400300u; /* poll command */
     R32(SI_OUT(1)) = 0x00400300u;
     R32(SI_OUT(2)) = 0x00400300u;
     R32(SI_OUT(3)) = 0x00400300u;
@@ -106,11 +105,9 @@ static void poll_all(void)
      * while it is not being polled */
     mask = 0;
     for (c = 0; c < 4; c++)
-        if (confirmed(types[c]))
-            mask |= 0x88u >> c;
+        if (confirmed(types[c])) mask |= 0x88u >> c;
     poll = R32(SI_POLL) & ~0xFFu;
-    if (!(poll & 0xFF00u))
-        poll |= 0x0100u;
+    if (!(poll & 0xFF00u)) poll |= 0x0100u;
     R32(SI_POLL) = poll | mask;
     /* si:: rewrites SIPOLL from its own shadow on every retrace */
     R32(SI_SHADOW) = (R32(SI_SHADOW) & ~0xFFu) | mask;
@@ -142,8 +139,7 @@ static inline int pad_in(u32 chan, u32 *h, u32 *l)
 {
     u32 v = R32(SI_INH(chan));
 
-    if ((v & 0x80000000u) || !(v & 0x00800000u))
-        return 0;
+    if ((v & 0x80000000u) || !(v & 0x00800000u)) return 0;
     *h = v;
     *l = R32(SI_INL(chan));
     return 1;
@@ -161,8 +157,7 @@ static inline int driven(u32 chan, u32 *h, u32 *l)
 {
     u8 *b;
 
-    if (chan > 3 || !pad_in(chan, h, l))
-        return 0;
+    if (chan > 3 || !pad_in(chan, h, l)) return 0;
     b = wpd(chan);
     return b && !real_ext(b);
 }
@@ -187,12 +182,10 @@ static inline int driven(u32 chan, u32 *h, u32 *l)
 
 static inline s16 stick(u32 raw)
 {
-    s32 v = ((s32)(raw & 0xFF) - 128) * 5;      /* pad ~+-100 -> game +-500; the game divides by 5 again */
+    s32 v = ((s32)(raw & 0xFF) - 128) * 5; /* pad ~+-100 -> game +-500; the game divides by 5 again */
 
-    if (v > 511)
-        v = 511;
-    if (v < -512)
-        v = -512;
+    if (v > 511) v = 511;
+    if (v < -512) v = -512;
     return (s16)v;
 }
 
@@ -206,14 +199,14 @@ static __attribute__((noinline)) u32 cc_buttons(u32 h)
     if (h & 0x04000000u) b |= CL_X;
     if (h & 0x08000000u) b |= CL_Y;
     if (h & 0x10000000u) b |= CL_PLUS;
-    if (h & 0x00100000u) b |= CL_L;             /* Z: swap items */
-    if (h & 0x00400000u) b |= CL_ZL;            /* L: modify shots */
+    if (h & 0x00100000u) b |= CL_L;  /* Z: swap items */
+    if (h & 0x00400000u) b |= CL_ZL; /* L: modify shots */
     if (h & 0x00200000u) b |= CL_R;
     if (h & 0x00080000u) b |= CL_UP;
     if (h & 0x00040000u) b |= CL_DOWN;
     if (h & 0x00020000u) b |= CL_RIGHT;
     if (h & 0x00010000u) b |= CL_LEFT;
-    if ((h & 0x10600000u) == 0x10600000u)       /* physical L + R + Start */
+    if ((h & 0x10600000u) == 0x10600000u) /* physical L + R + Start */
         b = (b & ~(CL_ZL | CL_R | CL_PLUS)) | CL_HOME;
     return b;
 }
@@ -225,24 +218,24 @@ static __attribute__((noinline)) u32 remote_bits(u32 cc, s32 rx, s32 ry)
 {
     u32 w = 0;
 
-    if (cc & CL_HOME)  w |= 0x8000;
-    if (cc & CL_UP)    w |= 0x0008;
-    if (cc & CL_DOWN)  w |= 0x0004;
-    if (cc & CL_LEFT)  w |= 0x0001;
+    if (cc & CL_HOME) w |= 0x8000;
+    if (cc & CL_UP) w |= 0x0008;
+    if (cc & CL_DOWN) w |= 0x0004;
+    if (cc & CL_LEFT) w |= 0x0001;
     if (cc & CL_RIGHT) w |= 0x0002;
-    if (cc & CL_A)     w |= 0x0800;
-    if (cc & CL_B)     w |= 0x0400;
-    if (cc & CL_X)     w |= 0x4000;             /* Nunchuk C */
-    if (cc & CL_Y)     w |= 0x0080;             /* Wii Remote shake */
-    if (cc & CL_L)     w |= 0x0040;             /* Nunchuk shake */
-    if (cc & CL_R)     w |= 0x0002;
-    if (cc & CL_ZL)    w |= 0x2000;             /* Nunchuk Z */
-    if (cc & CL_ZR)    w |= 0x0400;
-    if (cc & CL_PLUS)  w |= 0x0200;
+    if (cc & CL_A) w |= 0x0800;
+    if (cc & CL_B) w |= 0x0400;
+    if (cc & CL_X) w |= 0x4000; /* Nunchuk C */
+    if (cc & CL_Y) w |= 0x0080; /* Wii Remote shake */
+    if (cc & CL_L) w |= 0x0040; /* Nunchuk shake */
+    if (cc & CL_R) w |= 0x0002;
+    if (cc & CL_ZL) w |= 0x2000; /* Nunchuk Z */
+    if (cc & CL_ZR) w |= 0x0400;
+    if (cc & CL_PLUS) w |= 0x0200;
     if (cc & CL_MINUS) w |= 0x0200;
-    if (rx >= 255)  w |= 0x0008;
+    if (rx >= 255) w |= 0x0008;
     if (rx <= -256) w |= 0x0004;
-    if (ry >= 255)  w |= 0x0001;
+    if (ry >= 255) w |= 0x0001;
     if (ry <= -256) w |= 0x0002;
     return w;
 }
@@ -256,13 +249,13 @@ static __attribute__((noinline)) void fill_record(u8 *s, u32 h, u32 l)
     for (i = 0; i < 0x36; i++)
         s[i] = 0;
     *(u16 *)(s + 0x00) = (u16)remote_bits(cc, rx, ry);
-    *(s16 *)(s + 0x06) = 0x68;                  /* at rest: 1 g on Z (a Wii Remote lying flat) */
-    for (i = 0; i < 4; i++) {                   /* no pointer: four invalid IR objects */
+    *(s16 *)(s + 0x06) = 0x68; /* at rest: 1 g on Z (a Wii Remote lying flat) */
+    for (i = 0; i < 4; i++) {  /* no pointer: four invalid IR objects */
         *(s16 *)(s + 8 + i * 8) = 1023;
         *(s16 *)(s + 10 + i * 8) = 1023;
     }
-    s[0x28] = 2;                                /* extension: Classic Controller */
-    s[0x29] = 0;                                /* no extension error */
+    s[0x28] = 2; /* extension: Classic Controller */
+    s[0x29] = 0; /* no extension error */
     *(u16 *)(s + 0x2A) = (u16)cc;
     *(s16 *)(s + 0x2C) = lx;
     *(s16 *)(s + 0x2E) = ly;
@@ -280,15 +273,11 @@ u32 gc_probe(u32 chan, u32 *type)
     u32 h, l, now;
     u8 *b;
 
-    if (chan > 3)
-        return 0;
-    if (!ST->in_cb)
-        poll_all();
-    if (!driven(chan, &h, &l))
-        return 0;
-    if (type)
-        *type = 2;
-    if (ST->in_cb)              /* KPAD's own callback asks too: answer, but do not feed it again */
+    if (chan > 3) return 0;
+    if (!ST->in_cb) poll_all();
+    if (!driven(chan, &h, &l)) return 0;
+    if (type) *type = 2;
+    if (ST->in_cb) /* KPAD's own callback asks too: answer, but do not feed it again */
         return 1;
 
     /* no Wii Remote at all: nothing will ever deliver a sample, so run KPAD's own sampling callback (the one the
@@ -315,8 +304,7 @@ u32 gc_read(u32 chan, u8 *buf)
 {
     u32 h, l;
 
-    if (!driven(chan, &h, &l))
-        return 0;
+    if (!driven(chan, &h, &l)) return 0;
     fill_record(buf, h, l);
     return 1;
 }
@@ -332,12 +320,10 @@ u32 gc_setfmt(u32 chan, u32 fmt)
     u32 h, l;
     u8 *b;
 
-    if (!driven(chan, &h, &l))
-        return 0;
+    if (!driven(chan, &h, &l)) return 0;
     b = wpd(chan);
-    if (*(s32 *)(b + (0x8BC - WPAD_SHIFT)) != -1)
-        return 0;
-    if (fmt >= 3 && fmt <= 5)           /* WPAD_FMT_FS_BTN* -> WPAD_FMT_CLASSIC_BTN* */
+    if (*(s32 *)(b + (0x8BC - WPAD_SHIFT)) != -1) return 0;
+    if (fmt >= 3 && fmt <= 5) /* WPAD_FMT_FS_BTN* -> WPAD_FMT_CLASSIC_BTN* */
         fmt += 3;
     *(u32 *)(b + (0x8B8 - WPAD_SHIFT)) = fmt;
     return 1;
@@ -354,17 +340,15 @@ u32 gc_info(u32 chan, u32 *info)
     u32 h, l, i;
     u8 *b;
 
-    if (!driven(chan, &h, &l))
-        return 0;
+    if (!driven(chan, &h, &l)) return 0;
     b = wpd(chan);
-    if (*(s32 *)(b + (0x8BC - WPAD_SHIFT)) != -1)
-        return 0;
+    if (*(s32 *)(b + (0x8BC - WPAD_SHIFT)) != -1) return 0;
     if (info) {
         for (i = 0; i < 5; i++)
-            info[i] = 0;                    /* dpd, speaker, attach, lowBat, nearempty */
-        info[2] = 1;                        /* extension attached */
-        ((u8 *)info)[0x14] = 4;             /* battery level: full */
-        ((u8 *)info)[0x15] = (u8)(1 << chan);   /* player LED */
+            info[i] = 0;                      /* dpd, speaker, attach, lowBat, nearempty */
+        info[2] = 1;                          /* extension attached */
+        ((u8 *)info)[0x14] = 4;               /* battery level: full */
+        ((u8 *)info)[0x15] = (u8)(1 << chan); /* player LED */
     }
     return 1;
 }
@@ -380,8 +364,7 @@ u32 gc_frame(u8 *self)
 
     poll_all();
     for (c = 0; c < 4; c++)
-        if (!self[0x2F0 + c] && driven(c, &h, &l))
-            ((void (*)(u32, u32))FN_CONNECT)(c, 0);
+        if (!self[0x2F0 + c] && driven(c, &h, &l)) ((void (*)(u32, u32))FN_CONNECT)(c, 0);
     return 0;
 }
 #endif
