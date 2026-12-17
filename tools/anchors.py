@@ -6,6 +6,7 @@ relocatable bits (branch displacements, address halves, load/store offsets) mask
 exactly once.  Data addresses are then read back from the matched code (the lis + addi/load that references
 them), never guessed.
 """
+
 import os
 import struct
 import sys
@@ -16,20 +17,20 @@ from dol import Dol
 
 def mask(w):
     op = w >> 26
-    if op == 18:                                   # b / bl: keep opcode, AA, LK
+    if op == 18:  # b / bl: keep opcode, AA, LK
         return w & 0xFC000003
-    if op == 16:                                   # bc: keep everything but the displacement
+    if op == 16:  # bc: keep everything but the displacement
         return w & 0xFFFF0003
-    if op in (14, 15, 24, 25, 26, 27, 28, 29):     # addi / lis / ori / oris / xori / andi
+    if op in (14, 15, 24, 25, 26, 27, 28, 29):  # addi / lis / ori / oris / xori / andi
         return w & 0xFFFF0000
-    if 32 <= op <= 55:                             # loads / stores: drop the displacement
+    if 32 <= op <= 55:  # loads / stores: drop the displacement
         return w & 0xFFFF0000
     return w
 
 
 def words(d, va, n):
     b = d.read(va, n * 4)
-    return list(struct.unpack('>%dI' % n, b)) if b and len(b) == n * 4 else None
+    return list(struct.unpack(">%dI" % n, b)) if b and len(b) == n * 4 else None
 
 
 def simm(w):
@@ -44,18 +45,18 @@ class Finder:
 
     @staticmethod
     def _masked(d):
-        o, a, s, _ = [x for x in d.secs if x[3] == 1][0]          # the main text section
-        return a, [mask(w) for w in struct.unpack('>%dI' % (s // 4), bytes(d.data[o:o + s]))]
+        o, a, s, _ = [x for x in d.secs if x[3] == 1][0]  # the main text section
+        return a, [mask(w) for w in struct.unpack(">%dI" % (s // 4), bytes(d.data[o : o + s]))]
 
     def locate(self, ref_va, n=24):
         """Address in the target of the code at ref_va; must match exactly once."""
         rm = [mask(w) for w in words(self.ref, ref_va, n)]
         hits = []
         for i in range(len(self.tm) - n):
-            if self.tm[i] == rm[0] and self.tm[i:i + n] == rm:
+            if self.tm[i] == rm[0] and self.tm[i : i + n] == rm:
                 hits.append(self.tbase + i * 4)
         if len(hits) != 1:
-            raise SystemExit('anchor %08X: %d matches in %s' % (ref_va, len(hits), self.tgt.path))
+            raise SystemExit("anchor %08X: %d matches in %s" % (ref_va, len(hits), self.tgt.path))
         return hits[0]
 
     def pair(self, ref_va, ref_target, n=64):
@@ -74,55 +75,55 @@ class Finder:
                 if (op2 == 14 or 32 <= op2 <= 55) and (w2 >> 16) & 31 == reg:
                     if ((((w & 0xFFFF) << 16) + simm(w2)) & 0xFFFFFFFF) == ref_target:
                         t, t2 = tw[i], tw[j]
-                        assert t >> 26 == 15 and (t2 >> 26) == op2, 'pair shape differs'
+                        assert t >> 26 == 15 and (t2 >> 26) == op2, "pair shape differs"
                         return (((t & 0xFFFF) << 16) + simm(t2)) & 0xFFFFFFFF
-        raise SystemExit('no pair for %08X near %08X in %s' % (ref_target, ref_va, self.tgt.path))
+        raise SystemExit("no pair for %08X near %08X in %s" % (ref_target, ref_va, self.tgt.path))
 
 
 # (name, USA address, words to match)
 FUNCS = {
-    'WPADProbe': (0x803CCFE8, 40),
-    'WPADRead': (0x803CD944, 40),
-    'WPADSetDataFormat': (0x803CD1F4, 40),
-    'SIGetType': (0x803C0C6C, 40),
-    'SITransfer': (0x803C0314, 40),
-    'OSDisableInterrupts': (0x803B8F34, 6),
-    'OSRestoreInterrupts': (0x803B8F5C, 6),
+    "WPADProbe": (0x803CCFE8, 40),
+    "WPADRead": (0x803CD944, 40),
+    "WPADSetDataFormat": (0x803CD1F4, 40),
+    "SIGetType": (0x803C0C6C, 40),
+    "SITransfer": (0x803C0314, 40),
+    "OSDisableInterrupts": (0x803B8F34, 6),
+    "OSRestoreInterrupts": (0x803B8F5C, 6),
 }
 
 
 def resolve(ref, tgt):
     f = Finder(ref, tgt)
     r = {k: f.locate(a, n) for k, (a, n) in FUNCS.items()}
-    r['WpadTbl'] = f.pair(0x803CCFE8, 0x805D6170)
+    r["WpadTbl"] = f.pair(0x803CCFE8, 0x805D6170)
     # WPADGetInfo: the USA/Japanese SDK has a blocking wrapper the European one lacks, so its own bytes do not
     # match across releases.  Take it from the game's call after the title screen (the battery check).
     call = f.locate(0x801D2340, 10) + 0x30
     w = words(tgt, call, 1)[0]
-    assert w >> 26 == 18 and w & 3 == 1, 'WPADGetInfo call site moved'
-    r['WPADGetInfo'] = call + (((w & 0x03FFFFFC) ^ 0x02000000) - 0x02000000)
-    r['SiTypes'] = f.pair(0x803C0C6C, 0x8054A750)
-    r['SiBusy'] = f.pair(0x803C0314, 0x8054A738)
+    assert w >> 26 == 18 and w & 3 == 1, "WPADGetInfo call site moved"
+    r["WPADGetInfo"] = call + (((w & 0x03FFFFFC) ^ 0x02000000) - 0x02000000)
+    r["SiTypes"] = f.pair(0x803C0C6C, 0x8054A750)
+    r["SiBusy"] = f.pair(0x803C0314, 0x8054A738)
     # the SI globals sit in one block, in the same order in every release: the transfer-busy flag, the SIPOLL
     # shadow right after it (SIGetType reads it as `lwz rX,4(busy base)`), then the type table
-    assert r['SiBusy'] == r['SiTypes'] - 0x18, 'SI busy flag moved relative to the type table'
-    assert f.pair(0x803C0C6C, 0x8054A738) == r['SiBusy'], 'SIGetType and SITransfer disagree on the busy flag'
-    r['SiShadow'] = r['SiBusy'] + 4
+    assert r["SiBusy"] == r["SiTypes"] - 0x18, "SI busy flag moved relative to the type table"
+    assert f.pair(0x803C0C6C, 0x8054A738) == r["SiBusy"], "SIGetType and SITransfer disagree on the busy flag"
+    r["SiShadow"] = r["SiBusy"] + 4
     # the WPAD control block is 0xC0 bytes smaller in the European SDK build: every field this code touches moves by
     # the same amount.  WPADSetConnectCallback is the first `lwz r31,N(r4); stw r30,N(r4)` after WPADProbe
-    code = words(tgt, r['WPADProbe'], 0x400)
+    code = words(tgt, r["WPADProbe"], 0x400)
     for i in range(len(code) - 1):
         if code[i] >> 16 == 0x83E4 and code[i + 1] == (0x93C40000 | (code[i] & 0xFFFF)):
-            r['WpadShift'] = 0x8A8 - (code[i] & 0xFFFF)
+            r["WpadShift"] = 0x8A8 - (code[i] & 0xFFFF)
             break
     else:
-        raise AssertionError('WPADSetConnectCallback not found')
-    body = words(tgt, r['SIGetType'], 80)
-    assert any(w >> 26 == 32 and simm(w) == 4 for w in body), 'SIPOLL shadow not read at busy+4'
+        raise AssertionError("WPADSetConnectCallback not found")
+    body = words(tgt, r["SIGetType"], 80)
+    assert any(w >> 26 == 32 and simm(w) == 4 for w in body), "SIPOLL shadow not read at busy+4"
     return r
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     ref = Dol(sys.argv[1])
     for p in sys.argv[2:]:
-        print(os.path.basename(p), {k: '%08X' % v for k, v in resolve(ref, Dol(p)).items()})
+        print(os.path.basename(p), {k: "%08X" % v for k, v in resolve(ref, Dol(p)).items()})
